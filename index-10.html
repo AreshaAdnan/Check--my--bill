@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BillCheck for Dental Clinics</title>
+<style>
+:root{--ink:#12211d;--mut:#5a6b66;--line:#dbe3e0;--bg:#f6f8f7;--card:#fff;--acc:#0b6b50}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:720px;margin:auto;padding:0 16px 64px}
+header{padding:56px 0 24px}
+h1{font-size:clamp(2rem,7vw,3rem);line-height:1.1;margin:0 0 12px}
+h2{margin:0 0 4px;font-size:1.2rem}
+p{margin:8px 0}.mut{color:var(--mut);font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:16px 0}
+label{display:block;margin-top:12px;font-weight:600;font-size:.92rem}
+input{width:100%;padding:11px;margin-top:4px;border:1px solid #b8c6c1;border-radius:8px;font:inherit}
+button,.btn{display:inline-block;background:var(--acc);color:#fff;border:0;border-radius:8px;padding:12px 20px;font:600 1rem system-ui,sans-serif;cursor:pointer;margin:8px 8px 0 0;text-decoration:none}
+button.alt{background:#fff;color:var(--acc);border:1px solid var(--acc)}
+.total{font-size:2.6rem;font-weight:800;color:var(--acc)}
+.row{border-top:1px solid var(--line);padding:10px 0}
+pre{white-space:pre-wrap;font:inherit;background:var(--bg);padding:14px;border-radius:8px}
+summary{cursor:pointer;color:var(--acc);font-weight:600}
+#err{color:#a11d1d;font-weight:600}
+[hidden]{display:none!important}
+@media print{body{background:#fff}header p,header .btn,form,.noprint{display:none!important}.card{border:0;padding:0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Check your landlord's bill before you pay it.</h1>
+<p>For dental clinics that rent their space. Three checks show whether your yearly building-cost bill may be too high.</p>
+<p class="mut">Free. No sign-up. The numbers you type stay in your browser.</p>
+<p class="mut">Made by Areesha Fazal. I am not a lawyer or a certified auditor.</p>
+<a class="btn" href="#check">Check my bill</a>
+</header>
+
+<form id="check" class="card" novalidate>
+<h2>Your numbers</h2>
+<p class="mut">Use whole-building totals from the yearly statement. Fill in any check you can; leave the others empty.</p>
+<details><summary>Where do I find these numbers?</summary>
+<p><strong>Yearly statement:</strong> building totals, your share and the management fee. It may be called a CAM or operating expense reconciliation.</p>
+<p><strong>Lease:</strong> look for "operating expenses", "exclusions", "management fee", "cap" and "audit". Also check any later amendments.</p>
+<p>If the statement shows no building totals, ask your landlord for them.</p></details>
+<label>Your share of building costs (%)<input id="share" inputmode="decimal" placeholder="Example: 10"></label>
+
+<div class="row"><h2>1. Management fee</h2>
+<label>Management fee billed<input id="fee" inputmode="decimal"></label>
+<label>Fee percent your lease allows (%)<input id="pct" inputmode="decimal"></label>
+<label>Costs the fee may be charged on (leave out excluded costs)<input id="base" inputmode="decimal"></label></div>
+
+<div class="row"><h2>2. Excluded costs</h2>
+<label>Total billed for costs your lease says you do not pay<input id="excl" inputmode="decimal"></label>
+<p class="mut">Look for "exclusions" in your lease. Do not include the management fee.</p></div>
+
+<div class="row"><h2>3. Yearly cap</h2>
+<p class="mut">Only capped costs. Leave out the management fee and excluded costs. This assumes a simple year-on-year cap; a cumulative cap needs a full review.</p>
+<label>Capped costs last year<input id="last" inputmode="decimal"></label>
+<label>Capped costs this year<input id="now" inputmode="decimal"></label>
+<label>Cap on yearly increase (%)<input id="cap" inputmode="decimal"></label></div>
+
+<p id="err" role="alert"></p>
+<button type="submit">Show my result</button>
+<button type="button" class="alt" id="sample">Try a made-up example</button>
+<button type="reset" class="alt">Clear</button>
+</form>
+
+<section id="result" class="card" hidden aria-live="polite">
+<h2>Possible overcharge (your share)</h2>
+<div class="total" id="total"></div>
+<p class="mut" id="note"></p>
+<p class="mut">Each check is worked out on its own. Your lease may link them, which can change the amounts. Check your deadline to dispute or audit now.</p>
+<div id="details"></div>
+<div id="letterBox">
+<h2>Letter to ask for proof</h2>
+<pre id="letter"></pre>
+<button type="button" class="noprint" id="copy">Copy letter</button>
+</div>
+<button type="button" class="alt noprint" onclick="print()">Print or save as PDF</button>
+</section>
+
+<section id="review" class="card noprint" hidden>
+<h2>Want a fuller review?</h2>
+<p>I compare your lease with your statement and prepare questions for your landlord. Email me first, without attachments.</p>
+<p><strong>Fee: 30% of money you actually recover</strong>, agreed in writing first, where your lease and local law allow it. Some leases do not.</p>
+<a class="btn" id="contact" href="#">Request a full review</a>
+</section>
+
+<p class="mut">This is a screening tool, not legal or accounting advice. A result is a question to investigate, not proof of an error. Check your lease's deadline to dispute or audit now.</p>
+</main>
+<script>
+const EMAIL = ""; // PUT YOUR BUSINESS EMAIL BETWEEN THE QUOTES
+
+const $ = id => document.getElementById(id);
+const money = n => "$" + n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function read(id){
+  const raw = $(id).value.trim().replace(/^\$\s*|\s*%$/g,"");
+  if (raw === "") return null;
+  if (!/^((\d{1,3}(,\d{3})+|\d+)(\.\d*)?|\.\d+)$/.test(raw))
+    throw "Use positive numbers, with a dot for decimals (example: 12,500.50).";
+  return Number(raw.replace(/,/g,""));
+}
+
+function group(name, ids){
+  const v = ids.map(read);
+  if (v.every(x => x === null)) return null;
+  if (v.some(x => x === null)) throw "Fill in every box for the " + name + " check, or leave them all empty.";
+  return v;
+}
+
+$("check").addEventListener("submit", e => {
+  e.preventDefault();
+  $("err").textContent = ""; $("result").hidden = true;
+  try {
+    const share = read("share");
+    if (share === null || share <= 0 || share > 100) throw "Enter your share, above 0 and up to 100.";
+    const s = share / 100, rows = [];
+    const f = group("management fee", ["fee","pct","base"]);
+    const x = group("excluded costs", ["excl"]);
+    const c = group("yearly cap", ["last","now","cap"]);
+    if ((f && f[1] > 100) || (c && c[2] > 100)) throw "A percent cannot be above 100.";
+    if (f) { const [fee,pct,base] = f, allowed = base*pct/100;
+      rows.push(["Management fee", Math.max(0,fee-allowed)*s,
+        `Billed ${money(fee)}. Allowed ${money(base)} × ${pct}% = ${money(allowed)}.`]); }
+    if (x) rows.push(["Excluded costs", x[0]*s, `Excluded costs billed: ${money(x[0])}.`]);
+    if (c) { const [last,now,cap] = c, max = last*(1+cap/100);
+      rows.push(["Yearly cap", Math.max(0,now-max)*s,
+        `Billed ${money(now)}. Highest allowed ${money(last)} + ${cap}% = ${money(max)}.`]); }
+    if (!rows.length) throw "Fill in at least one of the three checks.";
+    show(rows, share);
+  } catch (m) { $("err").textContent = m; }
+});
+
+function show(rows, share){
+  rows.forEach(r => r[1] = Math.round(r[1]*100)/100);
+  const total = rows.reduce((a,r) => a + r[1], 0), found = rows.filter(r => r[1] > 0);
+  $("total").textContent = money(total);
+  $("note").textContent = (found.length ? "Confirm each amount against your lease." : "No overcharge found in the checks you filled in. Other errors are still possible.")
+    + ` Checks run: ${rows.length} of 3. Your share: ${share}%.`;
+  $("details").replaceChildren(...rows.map(([name,amt,how]) => {
+    const d = document.createElement("div"); d.className = "row";
+    const b = document.createElement("strong"); b.textContent = `${name}: ${money(amt)}`;
+    const p = document.createElement("p"); p.textContent = how + ` Your share: ${share}%.`;
+    d.append(b,p); return d;
+  }));
+  $("letterBox").hidden = !found.length;
+  $("letter").textContent =
+`Subject: Question about our yearly building-cost statement
+
+Hello [landlord name],
+
+We are reviewing the statement for [year] for [clinic name and address]. Please explain these items:
+
+${found.map(r => `- ${r[0]}: possible difference of ${money(r[1])}`).join("\n")}
+
+Please send the invoices, the ledger and the calculation behind these charges, including how our share was worked out. We reserve our rights under the lease while we review.
+
+Thank you,
+[your name]`;
+  $("result").hidden = false;
+  $("result").scrollIntoView({behavior:"smooth"});
+}
+
+$("sample").onclick = () => {
+  const d = {share:10, fee:9000, pct:5, base:100000, excl:12000, last:80000, now:90000, cap:5};
+  for (const k in d) $(k).value = d[k];
+  $("check").requestSubmit();
+};
+$("check").addEventListener("reset", () => { $("result").hidden = true; $("err").textContent = ""; });
+$("check").addEventListener("input", () => { $("result").hidden = true; });
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("letter").textContent); $("copy").textContent = "Copied"; }
+  catch { $("copy").textContent = "Select the text and copy it"; }
+  setTimeout(() => $("copy").textContent = "Copy letter", 2500);
+};
+if (EMAIL) {
+  $("contact").href = `mailto:${EMAIL}?subject=Full%20bill%20review`;
+  $("review").hidden = false;
+}
+</script>
+</body>
+</html>
